@@ -359,6 +359,11 @@ def main():
         meta['published'] = dt.date.fromisoformat(meta['date']) <= TODAY
         meta['slots'], meta['photos'], meta['extra'] = photos_for(meta, body)
         meta['photos_total'], meta['photos_filled'] = len(meta['slots']), len(meta['photos']) + len(meta['extra'])
+        # 네이버 전용판(중복 문서 피하기): content/naver/<같은 파일명>이 있으면 #naver 옮기기에 그 제목·본문·태그를 쓴다
+        nvf = os.path.join(SRC, 'naver', fn)
+        if os.path.exists(nvf):
+            nvm, nvb = front(open(nvf, encoding='utf-8').read())
+            meta['nv'] = {'title': nvm.get('title') or meta['title'], 'tags': nvm['tags'] or meta['tags'], 'body': nvb}
         posts.append((meta, body))
     posts.sort(key=lambda x: x[0]['no'])
     for i, (meta, body) in enumerate(posts):
@@ -375,7 +380,8 @@ def main():
         sched = '' if meta['published'] else f'<div class="sched">⏰ 예약 글 · {daystr(meta["date"])} 공개 예정</div>'
         PH = dict(photos=meta['photos'], extra=meta['extra'])
         nxt_meta = next_ or next((x for x in PLAN if x['no'] == meta['no'] + 1), None)
-        nbody = lambda mode: quick(meta, naver=True) + EMPTY + render(body, naver=mode, **PH) + EMPTY + '<p style="text-align:right;color:#8b847a">— 시뮬라티오 랩, Lab장</p>' + more_box(meta, naver=True) + teaser(meta, nxt_meta, naver=True, mode=mode)
+        nv = meta.get('nv') or {'title': meta['title'], 'tags': meta['tags'], 'body': body}
+        nbody = lambda mode: quick(meta, naver=True) + EMPTY + render(nv['body'], naver=mode, **PH) + EMPTY + '<p style="text-align:right;color:#8b847a">— 시뮬라티오 랩, Lab장</p>' + more_box(meta, naver=True) + teaser(meta, nxt_meta, naver=True, mode=mode)
         naverhtml, mobilehtml = nbody('gh'), nbody('nb')
         page = HEAD.format(title=html.escape(meta['title']) + ' | ' + BLOG, desc=html.escape(meta['excerpt']), image=SITE + meta['cover'], ogtype='article', blog=BLOG, base=base, ver=ver) + f'''
 <main class="post">{sched}
@@ -390,7 +396,7 @@ def main():
 <h2>네이버 블로그로 옮기기</h2>
 <p>① 제목 → 제목 칸 ⌘V · ② 본문 → 본문 ⌘V (사진도 함께 붙어요. 안 붙으면 사진만 따로 올리기) · ③ 태그 → 발행 창 태그 칸 · ④ 카테고리 <b>돌려 보는 실험실</b> · 주제 <b>교육·학문</b> · ⑤ 발행 뒤 네이버 주소를 content/{meta['no']:02d}-{meta['slug']}.md 의 naver_url에 적기</p>
 <div class="nbtn"><button data-copy="nt">① 제목 복사</button><button data-copy="nb">② 본문 복사 (블로그와 같게)</button><button data-copy="nm" class="alt">②′ 휴대폰용 (문장마다 줄)</button><button data-copy="ng">③ 태그 한꺼번에 복사</button><span class="msg"></span></div>
-<div id="nt" class="cp">{html.escape(meta['title'])}</div><div id="nb" class="cp">{naverhtml}</div><div id="nm" class="cp">{mobilehtml}</div>{tagbox(meta['tags'])}
+{'<p class="note">✍ 네이버 전용판(깃허브 글과 문장을 다르게 다듬음)</p>' if meta.get('nv') else ''}<div id="nt" class="cp">{html.escape(nv['title'])}</div><div id="nb" class="cp">{naverhtml}</div><div id="nm" class="cp">{mobilehtml}</div>{tagbox(nv['tags'])}
 </section>{photo_box(meta)}</main>''' + FOOT.format(base=base, ver=ver)
         open(os.path.join(d, 'index.html'), 'w', encoding='utf-8').write(page)
     plan = json.load(open(os.path.join(SRC, 'plan.json'), encoding='utf-8'))
